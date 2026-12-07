@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:guares/core/app_date.dart';
+import 'package:guares/core/gamification.dart';
+import 'package:guares/core/user_fields.dart';
 import 'package:guares/models/challenge_model.dart';
 
 import 'package:guares/models/challenge_preview_model.dart';
@@ -57,6 +60,7 @@ class ChallengeRepository {
       final tasks = await _getTodayTasks(
         challengeId: challengeId,
         joinedData: joinedData,
+        today: DateTime.now(),
       );
 
       final totalDays = (challengeData['durationDays'] ?? 30) as int;
@@ -104,11 +108,96 @@ class ChallengeRepository {
       throw Exception('User not logged in.');
     }
 
-    await _firestoreService.updateDocument(
-      collection: 'users/${user.uid}/joinedChallenges',
-      documentId: challengeId,
-      data: {'todayTaskProgress.$taskId': true},
-    );
+    final today = AppDate.dateOnly(DateTime.now());
+    final dateKey = AppDate.key(today);
+    final joinedRef = _firestoreService.firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('joinedChallenges')
+        .doc(challengeId);
+    final userRef = _firestoreService.firestore.collection('users').doc(user.uid);
+    final challengeRef = _firestoreService.firestore
+        .collection('challenges')
+        .doc(challengeId);
+    final taskSnapshot = await challengeRef.collection('tasks').get();
+    final requiredTaskIds = taskSnapshot.docs
+        .where((doc) => (doc.data()['isArchived'] ?? false) != true)
+        .map((doc) => doc.id)
+        .toList();
+
+    await _firestoreService.firestore.runTransaction((transaction) async {
+      final joinedSnap = await transaction.get(joinedRef);
+      if (!joinedSnap.exists) {
+        throw Exception('You have not joined this challenge.');
+      }
+
+      final challengeSnap = await transaction.get(challengeRef);
+      final userSnap = await transaction.get(userRef);
+      final joinedData = joinedSnap.data() ?? {};
+      final challengeData = challengeSnap.data() ?? {};
+      final userData = userSnap.data() ?? {};
+
+      final dailyProgress = Map<String, dynamic>.from(
+        joinedData['dailyProgress'] ?? {},
+      );
+      final todayProgress = Map<String, dynamic>.from(
+        dailyProgress[dateKey] ?? {},
+      );
+
+      if (todayProgress[taskId] == true) {
+        return;
+      }
+
+      todayProgress[taskId] = true;
+      dailyProgress[dateKey] = todayProgress;
+
+      final allDone =
+          requiredTaskIds.isNotEmpty &&
+          requiredTaskIds.every((id) => todayProgress[id] == true);
+
+      var currentDay = asInt(joinedData['currentDay']);
+      var currentStreak = asInt(joinedData['currentStreak']);
+      final alreadyCompleted = joinedData['completed'] == true;
+      var completed = alreadyCompleted;
+      var newlyFinishedChallenge = false;
+      final countedDays = Map<String, dynamic>.from(
+        joinedData['countedDays'] ?? {},
+      );
+      var xpGain = 10;
+
+      if (allDone && countedDays[dateKey] != true && !alreadyCompleted) {
+        countedDays[dateKey] = true;
+        currentDay += 1;
+        final lastDate = joinedData['lastCompletionDateKey'] as String?;
+        final yesterday = AppDate.key(today.subtract(const Duration(days: 1)));
+        currentStreak = lastDate == yesterday ? currentStreak + 1 : 1;
+        final duration = asInt(challengeData['durationDays'], 30);
+        if (currentDay >= duration) {
+          completed = true;
+          newlyFinishedChallenge = true;
+          xpGain += asInt(challengeData['rewardXP']);
+        }
+      }
+
+      transaction.update(joinedRef, {
+        'dailyProgress': dailyProgress,
+        'todayTaskProgress': todayProgress,
+        'currentDay': currentDay,
+        'currentStreak': currentStreak,
+        'countedDays': countedDays,
+        'lastCompletionDateKey': allDone ? dateKey : joinedData['lastCompletionDateKey'],
+        'completed': completed,
+      });
+
+      final nextXp = asInt(userData['xp'] ?? userData['totalXP']) + xpGain;
+      transaction.set(userRef, {
+        'xp': nextXp,
+        'totalXP': nextXp,
+        'level': Gamification.levelForXp(nextXp),
+        'completedTasks': FieldValue.increment(1),
+        if (newlyFinishedChallenge) 'completedChallenges': FieldValue.increment(1),
+      }, SetOptions(merge: true));
+    });
 
     await _profileRepository.recordActivity(date: DateTime.now());
   }
@@ -152,11 +241,19 @@ class ChallengeRepository {
         .collection('joinedChallenges')
         .doc(challengeId);
 
+    final alreadyJoined = await joinedChallengeRef.get();
+    if (alreadyJoined.exists) {
+      return;
+    }
+
     await joinedChallengeRef.set({
       'challengeId': challengeId,
       'currentDay': 0,
       'currentStreak': 0,
       'todayTaskProgress': {},
+      'dailyProgress': {},
+      'countedDays': {},
+      'completed': false,
       'startDate': FieldValue.serverTimestamp(),
       'joinedAt': FieldValue.serverTimestamp(),
     });
@@ -173,6 +270,7 @@ class ChallengeRepository {
   Future<List<TodayTaskPreviewModel>> _getTodayTasks({
     required String challengeId,
     required Map<String, dynamic> joinedData,
+    required DateTime today,
   }) async {
     final taskSnapshot = await _firestoreService.getSubCollection(
       collection: 'challenges',
@@ -180,8 +278,12 @@ class ChallengeRepository {
       subCollection: 'tasks',
     );
 
+    final dateKey = AppDate.key(today);
+    final dailyProgress = Map<String, dynamic>.from(
+      joinedData['dailyProgress'] ?? {},
+    );
     final completedTasks = Map<String, dynamic>.from(
-      joinedData['todayTaskProgress'] ?? {},
+      dailyProgress[dateKey] ?? joinedData['todayTaskProgress'] ?? {},
     );
 
     return taskSnapshot.docs.map((doc) {

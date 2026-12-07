@@ -24,14 +24,15 @@ class CommunityRepository {
     final snapshot = await _firestoreService.firestore
         .collection('challenges')
         .where('visibility', isEqualTo: 'Public')
-        .where('isArchived', isEqualTo: false)
-        .orderBy('createdAt', descending: true)
         .get();
 
     final challenges = <CommunityChallengeModel>[];
 
     for (final doc in snapshot.docs) {
       final data = doc.data();
+      if (data['isArchived'] == true) {
+        continue;
+      }
 
       final creatorId = data['creatorId'] ?? '';
 
@@ -200,6 +201,9 @@ class CommunityRepository {
       'currentDay': 0,
       'currentStreak': 0,
       'todayTaskProgress': {},
+      'dailyProgress': {},
+      'countedDays': {},
+      'completed': false,
       'startDate': Timestamp.now(),
       'joinedAt': FieldValue.serverTimestamp(),
     });

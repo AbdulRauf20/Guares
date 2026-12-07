@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:guares/core/user_fields.dart';
 
 class UserModel {
   final String uid;
@@ -41,17 +42,27 @@ class UserModel {
     return {
       'uid': uid,
       'fullName': fullName,
+      'name': fullName,
       'username': username,
+      'usernameLower': username.toLowerCase(),
       'email': email,
       'profileImage': profileImage,
+      'profileImageUrl': profileImage,
       'gender': gender,
       'birthDate': birthDate,
       'profileCompleted': profileCompleted,
       'streak': streak,
+      'currentStreak': streak,
+      'longestStreak': streak,
       'xp': xp,
+      'totalXP': xp,
       'level': level,
+      'badge': 'Beginner',
       'coins': coins,
       'totalHabits': totalHabits,
+      'completedTasks': 0,
+      'completedChallenges': 0,
+      'ownedBadgeIds': const <String>[],
       'createdAt': createdAt,
       'goal': goal,
       'bio': bio,
@@ -59,24 +70,37 @@ class UserModel {
   }
 
   factory UserModel.fromMap(Map<String, dynamic> map) {
+    DateTime? birth;
+    if (map['birthDate'] is Timestamp) {
+      birth = (map['birthDate'] as Timestamp).toDate();
+    }
+
+    Timestamp createdAt = Timestamp.now();
+    if (map['createdAt'] is Timestamp) {
+      createdAt = map['createdAt'] as Timestamp;
+    }
+
+    final fullName = (map['fullName'] ?? map['name'] ?? '') as String;
+    final image = (map['profileImage'] ?? map['profileImageUrl'] ?? '') as String;
+    final xp = asInt(map['xp'] ?? map['totalXP']);
+    final streak = asInt(map['streak'] ?? map['currentStreak']);
+
     return UserModel(
       bio: map['bio'] ?? "",
       uid: map['uid'] ?? "",
-      fullName: map['fullName'],
-      username: map['username'],
-      email: map['email'],
-      profileImage: map['profileImage'] ?? "",
+      fullName: fullName,
+      username: map['username'] ?? "",
+      email: map['email'] ?? "",
+      profileImage: image,
       gender: map['gender'],
-      birthDate: map['birthDate'] != null
-          ? (map['birthDate'] as Timestamp).toDate()
-          : null,
+      birthDate: birth,
       profileCompleted: map['profileCompleted'] ?? false,
-      streak: map['streak'] ?? 0,
-      xp: map['xp'] ?? 0,
+      streak: streak,
+      xp: xp,
       level: map['level'] ?? 1,
       coins: map['coins'] ?? 0,
       totalHabits: map['totalHabits'] ?? 0,
-      createdAt: map['createdAt'] ?? Timestamp.now(),
+      createdAt: createdAt,
       goal: map['goal'] ?? "",
     );
   }

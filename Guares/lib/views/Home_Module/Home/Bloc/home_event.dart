@@ -7,24 +7,42 @@ abstract class HomeEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// Load everything needed for Home Screen
 class LoadHomeData extends HomeEvent {
   const LoadHomeData();
 }
 
-/// Pull to refresh
 class RefreshHome extends HomeEvent {
   const RefreshHome();
 }
 
-/// Mark a habit completed
 class CompleteHabit extends HomeEvent {
   final String habitId;
 
-  const CompleteHabit({
-    required this.habitId,
-  });
+  const CompleteHabit({required this.habitId});
 
   @override
   List<Object?> get props => [habitId];
+}
+
+class CompleteHomeChallengeTask extends HomeEvent {
+  final String challengeId;
+  final String taskId;
+
+  const CompleteHomeChallengeTask({
+    required this.challengeId,
+    required this.taskId,
+  });
+
+  @override
+  List<Object?> get props => [challengeId, taskId];
+}
+
+class ShareHabitAchievement extends HomeEvent {
+  final String caption;
+  final String habitId;
+
+  const ShareHabitAchievement({required this.caption, required this.habitId});
+
+  @override
+  List<Object?> get props => [caption, habitId];
 }

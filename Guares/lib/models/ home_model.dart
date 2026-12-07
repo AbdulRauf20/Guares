@@ -24,10 +24,10 @@ class HomeModel {
   factory HomeModel.fromMap(Map<String, dynamic> map) {
     return HomeModel(
       leaderboardRank: map['leaderboardRank'] ?? 0,
-      fullName: map['fullName'] ?? '',
-      currentStreak: map['currentStreak'] ?? 0,
+      fullName: map['fullName'] ?? map['name'] ?? '',
+      currentStreak: map['currentStreak'] ?? map['streak'] ?? 0,
       longestStreak: map['longestStreak'] ?? 0,
-      xp: map['xp'] ?? 0,
+      xp: map['xp'] ?? map['totalXP'] ?? 0,
       level: map['level'] ?? 1,
       badge: map['badge'] ?? 'Beginner',
 

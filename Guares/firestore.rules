@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update, delete: if isOwner(uid);
+
+      match /habits/{habitId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /habitCompletions/{completionId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /activity/{activityId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /badges/{badgeId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /joinedChallenges/{challengeId} {
+        allow read, create, update, delete: if isOwner(uid);
+      }
+
+      match /friends/{friendUid} {
+        allow read: if isOwner(uid);
+        allow create, delete: if isOwner(uid) || isOwner(friendUid);
+      }
+
+      match /friendRequests/{fromUid} {
+        allow read, delete: if isOwner(uid);
+        allow create: if signedIn() && request.auth.uid == fromUid
+          && request.resource.data.fromUid == fromUid
+          && request.resource.data.status == 'pending';
+      }
+    }
+
+    match /challenges/{challengeId} {
+      allow read: if signedIn();
+      allow create, update, delete: if false;
+
+      match /tasks/{taskId} {
+        allow read: if signedIn();
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.visibility in ['friends', 'public'];
+      allow update, delete: if signedIn()
+        && resource.data.authorId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
